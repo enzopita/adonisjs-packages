@@ -47,10 +47,14 @@ export abstract class OpenApiCommand extends BaseCommand {
       ([name]) => this.document === undefined || name === this.document,
     )
 
-    if (!selected.length)
+    if (!selected.length) {
+      // The parse started before the app booted would hold the process open.
+      await document.stop()
+
       throw new Error(
         `openapi: no document is named ${this.document}, the config has ${definitions.map(([name]) => name).join(', ')}`,
       )
+    }
 
     const generated = await document.generate(this.app, router, config)
     const strict = options.strict ?? this.strict ?? config.strict

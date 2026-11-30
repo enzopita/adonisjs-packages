@@ -26,6 +26,10 @@ export function prepareDocument(appRoot: string) {
   const runner = startRunner(appRoot, cache)
 
   return {
+    /**
+     * Ends the parse without a document, for a run that fails before it asks for one.
+     */
+    stop: () => runner.stop(),
     async generate(
       app: ApplicationService,
       router: Router,

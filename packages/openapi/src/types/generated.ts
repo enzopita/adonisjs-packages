@@ -48,6 +48,7 @@ export type ResponseSource = (
  * - `OA-S003`: a summary longer than `rules.summaryMaxLength`.
  * - `OA-S004`: a summary whose trailing period breaks `rules.summaryTrailingPeriod`.
  * - `OA-O001`: an `operationId` that two operations share.
+ * - `OA-D001`: an operation that the `security.only` of a document leaves with no requirement.
  * - `OA-W001`: a `webhooks` with no object type of bodies, from `defineWebhooks<Bodies>()`.
  * - `OA-W002`: a `webhooks.examples` entry that `JSON.stringify` cannot write.
  * - `OA-W003`: a `webhooks.examples` key that is not a webhook of the bodies type.
@@ -79,6 +80,7 @@ export type DiagnosticCode =
   | 'OA-S003'
   | 'OA-S004'
   | 'OA-O001'
+  | 'OA-D001'
   | 'OA-W001'
   | 'OA-W002'
   | 'OA-W003'
@@ -102,7 +104,14 @@ export interface Diagnostic {
  * What `generateDocument()` returns.
  */
 export interface GeneratedDocument {
+  /**
+   * The first of `documents`: the only one of a config without `documents`.
+   */
   document: OpenApiDocument
+  /**
+   * Each document of the config by name. A config without `documents` has one, named `default`.
+   */
+  documents: Record<string, OpenApiDocument>
   diagnostics: Diagnostic[]
   /**
    * Route name to status code to what documented that response, in the order it was read.

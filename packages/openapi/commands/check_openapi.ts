@@ -79,31 +79,42 @@ export default class CheckOpenApi extends OpenApiCommand {
   }
 
   async run() {
-    const { document, config, failed } = await this.generate()
-    const output = resolve(fileURLToPath(this.app.appRoot), config.output)
-    const comparison = await this.#compare(output, `${JSON.stringify(document, null, 2)}\n`)
-    const regenerate = 'run node ace openapi:generate'
+    const { outputs, failed } = await this.generate()
 
     if (failed) this.logger.error('The errors above fail the check')
 
+    for (const { output, document } of outputs) {
+      const file = resolve(fileURLToPath(this.app.appRoot), output)
+      const comparison = await this.#compare(file, `${JSON.stringify(document, null, 2)}\n`)
+
+      if (!this.#report(output, comparison, failed)) this.exitCode = 1
+    }
+  }
+
+  /**
+   * Whether the committed document at `output` is current.
+   */
+  #report(output: string, comparison: Comparison, failed: boolean) {
+    const regenerate = 'run node ace openapi:generate'
+
     switch (comparison.kind) {
       case 'current':
-        if (!failed) this.logger.success(`${config.output} is up to date`)
+        if (!failed) this.logger.success(`${output} is up to date`)
 
-        return
+        return true
       case 'missing':
-        this.logger.error(`${config.output} does not exist: ${regenerate}`)
+        this.logger.error(`${output} does not exist: ${regenerate}`)
         break
       case 'unreadable':
-        this.logger.error(`${config.output} is not valid JSON: ${regenerate}`)
+        this.logger.error(`${output} is not valid JSON: ${regenerate}`)
         break
       case 'formatting':
-        this.logger.error(`${config.output} differs in its formatting only: ${regenerate}`)
+        this.logger.error(`${output} differs in its formatting only: ${regenerate}`)
         break
       case 'differs': {
         const { pointers } = comparison
 
-        this.logger.error(`${config.output} is out of date: ${regenerate}. It differs at:`)
+        this.logger.error(`${output} is out of date: ${regenerate}. It differs at:`)
 
         for (const pointer of pointers.slice(0, SHOWN)) this.logger.log(`  ${pointer}`)
 
@@ -111,6 +122,6 @@ export default class CheckOpenApi extends OpenApiCommand {
       }
     }
 
-    this.exitCode = 1
+    return false
   }
 }

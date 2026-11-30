@@ -13,7 +13,6 @@ import type {
   OpenApiConfig,
   OpenApiDocument,
 } from '../types.ts'
-import { errorCodes } from './error_codes.ts'
 import { operationFor } from './operation.ts'
 import { operationRules } from './operation_rules.ts'
 import { ResponseComponents } from './response_components.ts'
@@ -27,19 +26,31 @@ const NO_DOCS: OperationDocs = { meta: {}, throws: [], responses: [], examples: 
 
 /**
  * What the document reads from the running app and its config, which a worker thread can receive:
- * `operationIds` are those of each route, by method, and `diagnostics` the ones found so far.
+ * `operationIds` are those of each route, by method, `declaredTags` the tags every document of
+ * each route declares, by route name, and `diagnostics` the ones found so far.
  */
 export interface DocumentInput {
   appRoot: string
   configFile: string
   routes: RouteOperation[]
   operationIds: string[][]
-  config: Omit<OpenApiConfig, 'routes' | 'operationId' | 'errors' | 'webhooks'> & {
+  declaredTags: Record<string, string[]>
+  config: Pick<OpenApiConfig, 'security' | 'rules'> & {
     errors: NamedErrors
     webhooks?: WireWebhooks
   }
   vine: Map<string, JsonSchema>
   diagnostics: Diagnostic[]
+}
+
+/**
+ * What every document of the config is cut from: the operations and webhooks of all their routes,
+ * and the components these reach.
+ */
+export type AnalyzedDocument = Pick<OpenApiDocument, 'paths' | 'webhooks' | 'components'>
+
+export type Analysis = Omit<GeneratedDocument, 'document' | 'documents'> & {
+  document: AnalyzedDocument
 }
 
 export function documentOf(
@@ -48,13 +59,14 @@ export function documentOf(
     configFile,
     routes,
     operationIds: routeOperationIds,
+    declaredTags,
     config,
     vine,
     diagnostics,
   }: DocumentInput,
   prepared: ReturnType<typeof prepareProgram>,
   locateInline?: typeof locateFunctions,
-): GeneratedDocument {
+): Analysis {
   const types = readApp(prepared, appRoot, routes, config.errors, configFile, locateInline)
   const routeIndex = new Map(routes.map((route, index) => [route, index]))
 
@@ -80,7 +92,7 @@ export function documentOf(
       ...operationRules(
         name,
         docs.meta,
-        config,
+        { declaredTags: declaredTags[name] ?? [], rules: config.rules },
         controller && types.locate(controller.method.name),
       ),
     )
@@ -133,9 +145,7 @@ export function documentOf(
 
   const responses = components.responses()
 
-  const document: OpenApiDocument = {
-    openapi: '3.1.0',
-    info: config.document.info,
+  const document: AnalyzedDocument = {
     paths,
     ...(webhooks && { webhooks }),
     components: {
@@ -144,18 +154,6 @@ export function documentOf(
       securitySchemes: config.security.schemes,
     },
   }
-
-  const codes = errorCodes(document)
-
-  if (codes.length && !('ErrorCode' in document.components.schemas))
-    document.components.schemas = {
-      ...document.components.schemas,
-      ErrorCode: { type: 'string', enum: codes },
-    }
-
-  if (config.document.servers.length) document.servers = config.document.servers
-
-  if (config.document.tags.length) document.tags = config.document.tags
 
   return {
     document,

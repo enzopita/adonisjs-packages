@@ -1,17 +1,18 @@
 import type { OperationMeta } from '../analysis/tags/operation_docs.ts'
 import { longSummary, summaryPeriod, undeclaredTag, untagged } from '../diagnostics/operation.ts'
-import type { Diagnostic, OpenApiConfig, SourceLocation } from '../types.ts'
+import type { Diagnostic, RulesConfig, SourceLocation } from '../types.ts'
 
 /**
- * Checks the tags of an operation against `document.tags`, and its summary against `rules`.
+ * Checks the tags of an operation against those `document.tags` declares in every document of the
+ * route, and its summary against `rules`.
  */
 export function operationRules(
   route: string,
   { tags, summary }: OperationMeta,
-  { document, rules }: Pick<OpenApiConfig, 'document' | 'rules'>,
+  { declaredTags, rules }: { declaredTags: string[]; rules: RulesConfig },
   location?: SourceLocation,
 ): Diagnostic[] {
-  const declared = new Set(document.tags.map(({ name }) => name))
+  const declared = new Set(declaredTags)
   const diagnostics: Diagnostic[] = []
 
   if (!tags?.length) diagnostics.push(untagged(route, location))

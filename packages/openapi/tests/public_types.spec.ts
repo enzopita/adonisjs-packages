@@ -21,10 +21,13 @@ test.group('@enzopita/adonisjs-openapi/types', () => {
       checker.getExportsOfModule(module).map(symbol => symbol.name),
       [
         'DocumentConfig',
+        'DocumentDefinition',
         'DocumentInfo',
+        'DocumentUserDefinition',
         'ErrorsConfig',
         'ExceptionClass',
         'MiddlewareSecurity',
+        'NameFilter',
         'OpenApiConfig',
         'OpenApiUserConfig',
         'RouteMatcher',

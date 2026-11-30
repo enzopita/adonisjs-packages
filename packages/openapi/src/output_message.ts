@@ -2,7 +2,7 @@ const TYPE = 'openapi:output'
 
 /**
  * What `openapi:generate` sends over the IPC channel of the build hook that spawns it: the
- * absolute path of the document it wrote.
+ * absolute path of a document it wrote, once per document.
  */
 export interface OutputMessage {
   type: typeof TYPE

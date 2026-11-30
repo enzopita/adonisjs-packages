@@ -30,7 +30,7 @@ The command installs the package and creates `config/openapi.ts`. In `adonisrc.t
 node ace openapi:generate
 ```
 
-The command boots the app the way `node ace codegen` does, so no database connection or queue worker starts. It writes the document to `output` from the config, `openapi.json` at the app root by default. An absolute `output` is used as given.
+The command boots the app the way `node ace codegen` does, so no database connection or queue worker starts. It writes the document to `output` from the config, `openapi.json` at the app root by default. An absolute `output` is used as given. A config with [several documents](#several-documents) writes each one to its own `output`, and `--document=<name>` writes only that one.
 
 The command prints a [diagnostic](#diagnostics) for each problem it finds. A diagnostic starts with a stable code, such as `OA-R002`, and names the route and the source line when it has one. An `error` diagnostic, such as a `@throws {404}`, fails the command, and no file is written. A `warning` does not, unless the config sets `strict: true` or you pass `--strict`. `--no-strict` turns a `strict` config off for one run.
 
@@ -47,7 +47,7 @@ node ace openapi:generate --explain=users.users.show
 #   the validator rejects the input
 ```
 
-`generateDocument(app, router, config)` returns the same result to code, such as a test of the app: `document`, `diagnostics` (`code`, `severity`, `route`, `message`, `fix`, `location`) and `provenance`, the sources `--explain` prints. It ignores `strict`: each diagnostic keeps its own severity, and the caller decides what fails.
+`generateDocument(app, router, config)` returns the same result to code, such as a test of the app: `document`, `documents` (each document by name, see [Several documents](#several-documents)), `diagnostics` (`code`, `severity`, `route`, `message`, `fix`, `location`) and `provenance`, the sources `--explain` prints. It ignores `strict`: each diagnostic keeps its own severity, and the caller decides what fails.
 
 ### Check the committed document
 
@@ -55,7 +55,7 @@ node ace openapi:generate --explain=users.users.show
 node ace openapi:check
 ```
 
-The command generates the document in memory and compares it with the file at `output`. It fails with exit code `1` when the file is missing, when the two differ, or when a diagnostic is an error. When they differ, it lists the JSON Pointers that changed. It prints the diagnostics like `openapi:generate`, takes the same `--strict` and `--no-strict` flags, and writes no file.
+The command generates the document in memory and compares it with the file at `output`. It fails with exit code `1` when the file is missing, when the two differ, or when a diagnostic is an error. When they differ, it lists the JSON Pointers that changed. It prints the diagnostics like `openapi:generate`, takes the same `--strict`, `--no-strict` and `--document` flags, and writes no file. With several documents, it checks each one, and fails when any of them is stale.
 
 `openapi:check` compares against the committed file, so commit `output`. A client generated from that file, such as one orval writes, then changes only when the document does.
 
@@ -140,20 +140,21 @@ export default defineConfig({
 
 Every key is optional. `defineConfig()` throws when the config sets a 0.x key, such as `info` or `securitySchemes`, and names where it went.
 
-| Key                   | Default                              | Description                                                                                                                                                                          |
-| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `output`              | `'openapi.json'`                     | The document file, relative to the app root or absolute. `openapi:generate` writes it, `openapi:check` and `openapiRoutes({ source: 'file' })` read it, and the build hook ships it. |
-| `document.info`       | `{ title: 'API', version: '1.0.0' }` | The OpenAPI Info Object: `title` and `version`, and optionally `summary`, `description`, `termsOfService`, `contact` and `license`.                                                  |
-| `document.servers`    | `[]`                                 | The document's `servers`.                                                                                                                                                            |
-| `document.tags`       | `[]`                                 | The document's top-level `tags`, which describe and order the OpenAPI tags of the operations. An OpenAPI tag an operation uses must be declared here, or it gets `OA-S002`.          |
-| `routes`              | `{}`                                 | `only` or `except`, with the same matchers as Tuyau's `generateRegistry()`: a substring, a regular expression, or a function of the route name.                                      |
-| `security.schemes`    | `{}`                                 | The document's `components.securitySchemes`.                                                                                                                                         |
-| `security.middleware` | `{}`                                 | Maps a named middleware, such as `middleware.auth()`, to the keys of `security.schemes` it accepts. See [Security](#security).                                                       |
-| `errors`              | `{}`                                 | The exceptions thrown inside packages, and the error body. See [Errors config](#errors-config).                                                                                      |
-| `strict`              | `false`                              | Makes every warning an error in `openapi:generate` and `openapi:check`. The `--strict` and `--no-strict` flags override it. The build hook and `--explain` ignore it.                |
-| `rules`               | `{}`                                 | `summaryMaxLength` warns about a longer summary (`OA-S003`). `summaryTrailingPeriod: true` warns about a summary without a final period, `false` about one with it (`OA-S004`).      |
-| `operationId`         | not set                              | A function that replaces the `operationId` of every operation. See [Operation ids](#operation-ids).                                                                                  |
-| `webhooks`            | not set                              | The webhooks the app sends, as `defineWebhooks<Bodies>()`, written as the document's top-level `webhooks`. See [Webhooks](#webhooks).                                                |
+| Key                   | Default                              | Description                                                                                                                                                                                  |
+| --------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output`              | `'openapi.json'`                     | The document file, relative to the app root or absolute. `openapi:generate` writes it, `openapi:check` and `openapiRoutes({ source: 'file' })` read it, and the build hook ships it.         |
+| `document.info`       | `{ title: 'API', version: '1.0.0' }` | The OpenAPI Info Object: `title` and `version`, and optionally `summary`, `description`, `termsOfService`, `contact` and `license`.                                                          |
+| `document.servers`    | `[]`                                 | The document's `servers`.                                                                                                                                                                    |
+| `document.tags`       | `[]`                                 | The document's top-level `tags`, which describe and order the OpenAPI tags of the operations. An OpenAPI tag an operation uses must be declared here, or it gets `OA-S002`.                  |
+| `routes`              | `{}`                                 | `only` or `except`, with the same matchers as Tuyau's `generateRegistry()`: a substring, a regular expression, or a function of the route name.                                              |
+| `security.schemes`    | `{}`                                 | The document's `components.securitySchemes`.                                                                                                                                                 |
+| `security.middleware` | `{}`                                 | Maps a named middleware, such as `middleware.auth()`, to the keys of `security.schemes` it accepts. See [Security](#security).                                                               |
+| `errors`              | `{}`                                 | The exceptions thrown inside packages, and the error body. See [Errors config](#errors-config).                                                                                              |
+| `strict`              | `false`                              | Makes every warning an error in `openapi:generate` and `openapi:check`. The `--strict` and `--no-strict` flags override it. The build hook and `--explain` ignore it.                        |
+| `rules`               | `{}`                                 | `summaryMaxLength` warns about a longer summary (`OA-S003`). `summaryTrailingPeriod: true` warns about a summary without a final period, `false` about one with it (`OA-S004`).              |
+| `operationId`         | not set                              | A function that replaces the `operationId` of every operation. See [Operation ids](#operation-ids).                                                                                          |
+| `webhooks`            | not set                              | The webhooks the app sends, as `defineWebhooks<Bodies>()`, written as the document's top-level `webhooks`. See [Webhooks](#webhooks).                                                        |
+| `documents`           | not set                              | Several documents by name, in place of `output` and `routes`, each with its own `output`, `document`, `routes`, `security.only` and `webhooks`. See [Several documents](#several-documents). |
 
 ### Operation ids
 
@@ -264,6 +265,41 @@ Each key becomes a `post` operation:
 The headers of each delivery, such as a signature, are not documented. Describe them in `document.info.description`.
 
 A body type that changes changes the document, so `openapi:check` fails until you generate it again. A `webhooks` with no bodies type, written without `defineWebhooks<Bodies>()` or with a type that does not resolve, fails generation with `OA-W001`. An example that is not JSON gets `OA-W002`, an example key that is not a webhook gets `OA-W003`, and a body emitted as `{}`, such as `unknown`, gets `OA-W004`.
+
+### Several documents
+
+An app whose API has two audiences, such as the team and the customers who integrate with an API key, describes each one in a document of its own. `documents` names them. Each document is cut from one analysis of the app, so a second document costs almost nothing:
+
+```ts
+export default defineConfig({
+  // Shared by every document: `security.schemes`, `security.middleware`, `errors`, `webhooks`,
+  // `strict`, `rules` and `operationId`. Each document's `document` merges over this one.
+  document: { servers: [{ url: 'https://api.acme.test' }], tags },
+  security: { schemes, middleware },
+  documents: {
+    internal: { output: 'openapi.json', routes: { except: ['admin.'] } },
+    public: {
+      output: 'openapi.public.json',
+      document: { info: { title: 'Acme API', version: '1.0.0', description: publicIntro } },
+      routes: { only: ['messages.', 'campaigns.', 'webhooks.'] },
+      security: { only: ['apiKey'] },
+      webhooks: { only: ['message.', 'campaign.'] },
+    },
+  },
+})
+```
+
+| Key             | Default           | Description                                                                                                                                                                                                                   |
+| --------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output`        | required          | The document file. Two documents cannot share one.                                                                                                                                                                            |
+| `document`      | the top-level one | Merged key by key over the top-level `document`, so `info`, `servers` or `tags` replace the shared ones.                                                                                                                      |
+| `routes`        | every route       | `only` or `except`, as the top-level `routes`.                                                                                                                                                                                |
+| `security.only` | not set           | The schemes the document keeps. An operation keeps the requirements whose schemes are all in `only`, and `components.securitySchemes` keeps those schemes. An operation left with no requirement is left out, with `OA-D001`. |
+| `webhooks`      | every webhook     | `only` or `except`, with the matchers of `routes`, applied to the webhook names.                                                                                                                                              |
+
+Each document keeps the `components` its operations and webhooks reach, and the `document.tags` they use, so the public document does not describe internal models. A tag an operation uses must be declared in every document the route is in, or it gets `OA-S002`. Component names are the same in every document. A config with `documents` cannot set the top-level `output` or `routes`, which would be ignored.
+
+`openapi:generate` and `openapi:check` handle every document, or the one `--document=<name>` names. The build hook ships every `output`. A config without `documents` has one document, named `default`.
 
 ## Document an operation
 
@@ -555,6 +591,7 @@ Codes keep their meaning across releases. An `error` fails `openapi:generate` an
 | `OA-S003` | warning                                           | A summary longer than `rules.summaryMaxLength`.                                                                                                   | Shorten the first paragraph of the comment.                                                                                                                                                        |
 | `OA-S004` | warning                                           | A summary whose final period breaks `rules.summaryTrailingPeriod`.                                                                                | Add or remove the period.                                                                                                                                                                          |
 | `OA-O001` | error                                             | An `operationId` that two operations share. It names the first one.                                                                               | Return a different id from `operationId`, or rename the route.                                                                                                                                     |
+| `OA-D001` | warning                                           | An operation that the `security.only` of a document leaves with no security requirement. That document leaves it out.                             | Map a scheme of `security.only` to the route's middleware, or leave the route out of that document's `routes`.                                                                                     |
 | `OA-W001` | error                                             | A `webhooks` with no object type of bodies: written without `defineWebhooks<Bodies>()`, or with a type that does not resolve.                     | Write it as `defineWebhooks<Bodies>()` with an exported type of the app. See [Webhooks](#webhooks).                                                                                                |
 | `OA-W002` | warning                                           | A `webhooks.examples` entry that `JSON.stringify` cannot write, such as a `BigInt`. That webhook gets no example.                                 | Give the example the JSON body the app sends.                                                                                                                                                      |
 | `OA-W003` | warning                                           | A `webhooks.examples` key that is not a webhook of the bodies type.                                                                               | Fix the key, or add the webhook to the type.                                                                                                                                                       |
@@ -616,6 +653,7 @@ To remove the page, delete the call. No other file of the app imports `@enzopita
 | `uiOptions` | `{}`                                       | Passed as JSON to the UI's init call: `Scalar.createApiReference()`, `SwaggerUIBundle()` or Redoc's `init()`.                                    |
 | `cdn`       | jsDelivr, see below                        | `{ script }` for Scalar and Redoc, `{ script, style }` for Swagger UI. Replaces the default URLs, for example to serve the files from `public/`. |
 | `title`     | `document.info.title` from the config      | The page `<title>`.                                                                                                                              |
+| `document`  | the first of `documents`                   | The name of the document the page serves, from [`documents`](#several-documents).                                                                |
 | `source`    | `'file'` in production, `'live'` otherwise | `'live'` generates the document on each request. `'file'` serves the file `node ace openapi:generate` wrote.                                     |
 | `transform` | none                                       | `(document, ctx) => document`, applied to each response. It receives a copy, so it can edit the document in place.                               |
 
@@ -649,6 +687,15 @@ openapiRoutes({
 })
 ```
 
+To serve two documents, register the routes twice, with a prefix and a name each. The generator leaves both pages out of the documents:
+
+```ts
+openapiRoutes({ document: 'public' })
+openapiRoutes({ document: 'internal', prefix: '/docs/internal' })
+  .as('internal')
+  .use(middleware.auth({ guards: ['basic'] }))
+```
+
 ### Where the document comes from
 
 With `source: 'live'`, each request runs the generator in the app process. The page always matches the routes, with no command to run. The generator reads the TypeScript sources and needs `@adonisjs/assembler`, which the dev server and `node ace test` have.
@@ -668,7 +715,7 @@ export default defineConfig({
 })
 ```
 
-The hook runs `node ace openapi:generate --no-strict` before `node ace build` compiles the app, and adds `output` to the files the build copies, so the document lands in `build/` at the same path. A warning does not fail the build, even with `strict: true`: run `openapi:check --strict` in CI to fail on warnings. An error does fail it. An `output` outside the app root is not copied, and the hook prints a warning.
+The hook runs `node ace openapi:generate --no-strict` before `node ace build` compiles the app, and adds the `output` of each document to the files the build copies, so each one lands in `build/` at the same path. A warning does not fail the build, even with `strict: true`: run `openapi:check --strict` in CI to fail on warnings. An error does fail it. An `output` outside the app root is not copied, and the hook prints a warning.
 
 ### Protect the page
 

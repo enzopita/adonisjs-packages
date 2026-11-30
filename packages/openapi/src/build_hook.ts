@@ -6,8 +6,8 @@ import { hooks } from '@adonisjs/core/app'
 import { isOutputMessage } from './output_message.ts'
 
 /**
- * Runs before `node ace build` compiles the app and copies the meta files, and adds the document
- * the config `output` names to them, so it lands in the build folder at the same path.
+ * Runs before `node ace build` compiles the app and copies the meta files, and adds each document
+ * the config writes to them, so it lands in the build folder at the same path.
  */
 const generateOnBuild: (bundler: Bundler) => void | PromiseLike<void> = hooks.buildStarting(
   async bundler => {
@@ -19,17 +19,17 @@ const generateOnBuild: (bundler: Bundler) => void | PromiseLike<void> = hooks.bu
       stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
     })
 
-    let output: string | undefined
+    const outputs: string[] = []
 
     child.on('message', message => {
-      if (isOutputMessage(message)) output = message.path
+      if (isOutputMessage(message)) outputs.push(message.path)
     })
 
     const [code] = await once(child, 'close')
 
     if (code !== 0) throw new Error(`"node ace openapi:generate" exited with code ${code}`)
 
-    if (!output) {
+    if (!outputs.length) {
       bundler.ui.logger.warning(
         '"node ace openapi:generate" did not say where it wrote the OpenAPI document, which is not shipped',
       )
@@ -37,19 +37,23 @@ const generateOnBuild: (bundler: Bundler) => void | PromiseLike<void> = hooks.bu
       return
     }
 
-    // `metaFiles` are glob patterns, which take `/` on Windows too.
-    const pattern = relative(bundler.cwdPath, output).split(sep).join('/')
-
-    if (pattern.startsWith('..') || isAbsolute(pattern)) {
-      bundler.ui.logger.warning(`the OpenAPI document at ${output} is outside the app, not shipped`)
-
-      return
-    }
-
     const metaFiles = (bundler.options.metaFiles ??= [])
 
-    if (!metaFiles.some(file => file.pattern === pattern))
-      metaFiles.push({ pattern, reloadServer: false })
+    for (const output of outputs) {
+      // `metaFiles` are glob patterns, which take `/` on Windows too.
+      const pattern = relative(bundler.cwdPath, output).split(sep).join('/')
+
+      if (pattern.startsWith('..') || isAbsolute(pattern)) {
+        bundler.ui.logger.warning(
+          `the OpenAPI document at ${output} is outside the app, not shipped`,
+        )
+
+        continue
+      }
+
+      if (!metaFiles.some(file => file.pattern === pattern))
+        metaFiles.push({ pattern, reloadServer: false })
+    }
   },
 )
 

@@ -41,16 +41,46 @@ export interface SecurityConfig {
   middleware: Record<string, MiddlewareSecurity>
 }
 
+/**
+ * Same filters as Tuyau's `generateRegistry({ routes })`. Only one of them can be set.
+ */
+export interface NameFilter {
+  only?: RouteMatcher[]
+  except?: RouteMatcher[]
+}
+
+/**
+ * One of the `documents` of the config, generated from the same analysis as the others.
+ */
+export interface DocumentDefinition {
+  /**
+   * Where the document is written, relative to the app root. Each document has its own.
+   */
+  output: string
+  document: DocumentConfig
+  routes: NameFilter
+  /**
+   * Keeps the security requirements whose schemes are all in `only`, and these schemes in
+   * `components.securitySchemes`. An operation left with no requirement is left out.
+   */
+  security?: { only: string[] }
+  /**
+   * The webhooks of the document, by name, with the matchers of `routes`. Defaults to all.
+   */
+  webhooks?: NameFilter
+}
+
 export interface OpenApiConfig {
   /**
    * Where the document is written, relative to the app root.
    */
   output: string
   document: DocumentConfig
+  routes: NameFilter
   /**
-   * Same filters as Tuyau's `generateRegistry({ routes })`. Only one of them can be set.
+   * Several documents from one analysis, by name, in place of `output`, `document` and `routes`.
    */
-  routes: { only?: RouteMatcher[]; except?: RouteMatcher[] }
+  documents?: Record<string, DocumentDefinition>
   security: SecurityConfig
   errors: ErrorsConfig
   /**
@@ -103,11 +133,24 @@ export interface RulesConfig {
 export type OpenApiUserConfig<
   Errors extends ErrorsConfig = ErrorsConfig,
   Webhooks extends WebhooksConfig = WebhooksConfig,
-> = Partial<Omit<OpenApiConfig, 'document' | 'security' | 'errors' | 'webhooks'>> & {
+> = Partial<Omit<OpenApiConfig, 'document' | 'security' | 'errors' | 'webhooks' | 'documents'>> & {
+  /**
+   * With `documents`, the keys each document's own `document` merges over.
+   */
   document?: Partial<DocumentConfig>
   security?: Partial<SecurityConfig>
   errors?: Errors
   webhooks?: Webhooks
+  documents?: Record<string, DocumentUserDefinition>
+}
+
+/**
+ * What a document of `defineConfig({ documents })` takes: `output` is required, `routes`
+ * defaults to every route, and `document` merges over the top-level one.
+ */
+export type DocumentUserDefinition = Partial<Omit<DocumentDefinition, 'output' | 'document'>> & {
+  output: string
+  document?: Partial<DocumentConfig>
 }
 
 /**

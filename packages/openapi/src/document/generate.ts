@@ -2,18 +2,22 @@ import { fileURLToPath } from 'node:url'
 import type { ApplicationService } from '@adonisjs/core/types'
 import type { Router } from '@adonisjs/core/http'
 import { namedErrors } from '../analysis/errors/named_errors.ts'
+import { documentsOf } from '../define_config.ts'
 import { locateFunctions, parsedScripts } from '../routes/function_location.ts'
+import { isIncluded } from '../routes/name_filter.ts'
 import type { Diagnostic, GeneratedDocument, OpenApiConfig } from '../types.ts'
 import { programCache } from '../program/program_cache.ts'
 import type { WorkerInput } from './document_request.ts'
 import { startRunner } from './document_runner.ts'
+import { documentFor } from './named_document.ts'
 import { operationIdFor } from './operation_id.ts'
 import { validatorSchemas } from './validator_schemas.ts'
 import { wireWebhooks } from './webhook_examples.ts'
 
 /**
- * Starts parsing the app's program off the main thread, which reads the document's types once the
- * app it was started for gives its routes to `generate()`. Starting it before the app boots lets
+ * Starts parsing the app's program off the main thread, which reads the documents' types once the
+ * app it was started for gives its routes to `generate()`. Every document of the config is cut
+ * from one analysis of the routes of all of them. Starting it before the app boots lets
  * the TypeScript compiler parse the app's sources while the app boots; the program cache, when it
  * holds the files of an earlier run, spares most of that parse.
  */
@@ -29,8 +33,20 @@ export function prepareDocument(appRoot: string) {
     ): Promise<GeneratedDocument> {
       try {
         const diagnostics: Diagnostic[] = []
+        const definitions = Object.entries(documentsOf(config))
+
+        const documentsOfRoute = (name: string) =>
+          definitions.filter(([, definition]) => isIncluded(name, definition.routes))
+
         const { collectRoutes } = await import('../routes/collect_routes.ts')
-        const routes = await collectRoutes(appRoot, router, config, diagnostics)
+
+        const routes = await collectRoutes(
+          appRoot,
+          router,
+          name => documentsOfRoute(name).length > 0,
+          diagnostics,
+        )
+
         const vine = await validatorSchemas(app, routes, diagnostics)
 
         const unique = [
@@ -56,7 +72,18 @@ export function prepareDocument(appRoot: string) {
             ]),
         )
 
-        const { routes: _, operationId: __, errors, webhooks, ...rest } = config
+        // A tag must be declared in every document the route is in.
+        const declaredTags = Object.fromEntries(
+          routes.map(({ name }) => {
+            const [first = [], ...others] = documentsOfRoute(name).map(([, { document }]) =>
+              document.tags.map(tag => tag.name),
+            )
+
+            return [name, first.filter(tag => others.every(tags => tags.includes(tag)))]
+          }),
+        )
+
+        const { security, rules, errors, webhooks } = config
 
         const input: WorkerInput = {
           appRoot,
@@ -69,8 +96,10 @@ export function prepareDocument(appRoot: string) {
             })),
           })),
           operationIds: routes.map(route => operationIds.get(route)!),
+          declaredTags,
           config: {
-            ...rest,
+            security,
+            rules,
             errors: namedErrors(errors),
             ...(webhooks && { webhooks: wireWebhooks(webhooks, diagnostics) }),
           },
@@ -86,7 +115,32 @@ export function prepareDocument(appRoot: string) {
 
         if (cache && cacheInput) cache.rebuild(cacheInput)
 
-        return generated
+        const { document: analyzed, ...rest } = generated
+
+        const documents = Object.fromEntries(
+          definitions.map(([name, definition]) => {
+            const operations = new Map(
+              routes
+                .filter(route => isIncluded(route.name, definition.routes))
+                .flatMap(route =>
+                  route.methods.map(method => [`${method} ${route.path}`, route.name] as const),
+                ),
+            )
+
+            const document = documentFor(
+              analyzed,
+              name,
+              definition,
+              operations,
+              Boolean(config.documents),
+              rest.diagnostics,
+            )
+
+            return [name, document]
+          }),
+        )
+
+        return { ...rest, document: Object.values(documents)[0]!, documents }
       } finally {
         await runner.stop()
       }

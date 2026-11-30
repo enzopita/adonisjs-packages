@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { test } from '@japa/runner'
 import type { OpenApiDocument } from '../src/types.ts'
-import { copyPlayground } from './support/playground.ts'
+import { copyPlayground, withDocuments } from './support/playground.ts'
 
 const playground = new URL('../../../playground/', import.meta.url)
 const run = promisify(execFile)
@@ -153,5 +153,47 @@ test.group('docs page in production', group => {
 
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), written)
+  })
+})
+
+test.group('docs page of one of several documents', group => {
+  let baseUrl: string
+  let dir: string
+  let logs: string
+
+  group.setup(async () => {
+    dir = await copyPlayground(async copy => {
+      await withDocuments(copy)
+
+      const routes = join(copy, 'start/routes.ts')
+
+      await writeFile(
+        routes,
+        `${await readFile(routes, 'utf8')}\nopenapiRoutes({ document: 'public', prefix: '/public-docs' }).as('public')\n`,
+      )
+    })
+
+    await run('node', ['ace', 'migration:run', '--force', '--no-schema-generate'], { cwd: dir })
+    ;({ stdout: logs } = await run('node', ['ace', 'openapi:generate'], { cwd: dir }))
+
+    const server = await startPlayground('production', dir)
+    baseUrl = server.baseUrl
+
+    return () => server.stop()
+  })
+
+  test('leaves the routes of a second page out of the documents', ({ assert }) => {
+    assert.notInclude(logs, 'public.openapi')
+  })
+
+  test('serves the file of the document it names, titled after it', async ({ assert }) => {
+    const page = await fetch(`${baseUrl}/public-docs`)
+    const response = await fetch(`${baseUrl}/public-docs/openapi.json`)
+
+    assert.include(await page.text(), '<title>Public API</title>')
+    assert.deepEqual(
+      await response.json(),
+      JSON.parse(await readFile(join(dir, 'openapi.public.json'), 'utf8')),
+    )
   })
 })

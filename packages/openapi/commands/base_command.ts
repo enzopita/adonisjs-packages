@@ -1,7 +1,7 @@
 import { enableCompileCache } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { BaseCommand, flags } from '@adonisjs/core/ace'
-import { defineConfig } from '../src/define_config.ts'
+import { defineConfig, documentsOf } from '../src/define_config.ts'
 import type { Diagnostic, OpenApiConfig } from '../src/types.ts'
 
 /**
@@ -14,6 +14,11 @@ export abstract class OpenApiCommand extends BaseCommand {
     showNegatedVariantInHelp: true,
   })
   declare strict?: boolean
+
+  @flags.string({
+    description: 'Only the document of this name, from "documents" in config/openapi.ts',
+  })
+  declare document?: string
 
   /**
    * `strict` makes every warning an error here only: `generateDocument()` keeps the severity of each.
@@ -36,6 +41,16 @@ export abstract class OpenApiCommand extends BaseCommand {
     router.commit()
 
     const config = this.app.config.get<OpenApiConfig | undefined>('openapi') ?? defineConfig()
+    const definitions = Object.entries(documentsOf(config))
+
+    const selected = definitions.filter(
+      ([name]) => this.document === undefined || name === this.document,
+    )
+
+    if (!selected.length)
+      throw new Error(
+        `openapi: no document is named ${this.document}, the config has ${definitions.map(([name]) => name).join(', ')}`,
+      )
 
     const generated = await document.generate(this.app, router, config)
     const strict = options.strict ?? this.strict ?? config.strict
@@ -50,7 +65,13 @@ export abstract class OpenApiCommand extends BaseCommand {
 
     if (failed) this.exitCode = 1
 
-    return { ...generated, diagnostics, config, failed }
+    // The relative `output` of each selected document, and the document to write there.
+    const outputs = selected.map(([name, { output }]) => ({
+      output,
+      document: generated.documents[name]!,
+    }))
+
+    return { ...generated, diagnostics, config, outputs, failed }
   }
 
   #report({ code, severity, route, message, fix, location }: Diagnostic) {

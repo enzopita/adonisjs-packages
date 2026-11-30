@@ -57,3 +57,13 @@ export function duplicateOperationId(route: string, id: string, first: string): 
     fix: 'return a different id from `operationId` in config/openapi.ts, or rename the route',
   }
 }
+
+export function securityLeftOut(route: string, document: string, only: string[]): Diagnostic {
+  return {
+    code: 'OA-D001',
+    severity: 'warning',
+    route,
+    message: `no security requirement of the operation holds only ${only.join(', ')}, so the document ${document} leaves it out`,
+    fix: `map a scheme of documents.${document}.security.only to its middleware, or leave the route out of documents.${document}.routes`,
+  }
+}

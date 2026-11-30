@@ -1,5 +1,11 @@
 # @enzopita/adonisjs-openapi
 
+## 1.6.0
+
+### Minor Changes
+
+- [#106](https://github.com/enzopita/adonisjs-packages/pull/106) [`8d122ab`](https://github.com/enzopita/adonisjs-packages/commit/8d122aba0c809e4f14cfc7388d0c847129725cc5) Thanks [@enzopita](https://github.com/enzopita)! - Generate several documents from one config, such as a public one for the customers who integrate with an API key and an internal one for the team. `documents` names them, each with its own `output`, `document` (merged over the top-level one), `routes`, `security.only` and `webhooks` filter, and every document is cut from one analysis of the app. Each document keeps only the components its operations and webhooks reach and the tags they use, and `security: { only: ['apiKey'] }` drops the requirements that hold another scheme, leaving out an operation with none left (`OA-D001`). `openapi:generate` and `openapi:check` handle every document, or the one `--document=<name>` names, the build hook ships every `output`, and `openapiRoutes({ document: 'public' })` serves one of them. `generateDocument()` also returns `documents`, by name. A page registered under `.as()`, such as `internal.openapi.ui`, is now left out of the documents like the default one. A config without `documents` generates the same document as before.
+
 ## 1.5.1
 
 ### Patch Changes

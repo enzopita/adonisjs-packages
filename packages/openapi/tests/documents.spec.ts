@@ -78,6 +78,14 @@ test.group('documents: several documents from one config', group => {
     assert.notInclude(Object.keys(publicDocument.components.responses ?? {}), 'EmailTakenException')
   })
 
+  test('lists in ErrorCode only the codes its own operations answer with', ({ assert }) => {
+    const codes = (document: OpenApiDocument) => document.components.schemas.ErrorCode!.enum!
+
+    assert.include(codes(internal), 'E_EMAIL_TAKEN')
+    assert.notInclude(codes(publicDocument), 'E_EMAIL_TAKEN')
+    assert.isNotEmpty(codes(publicDocument))
+  })
+
   test('fails openapi:check when either document is stale', async ({ assert }) => {
     assert.isFalse((await ace(dir, 'openapi:check')).failed)
 

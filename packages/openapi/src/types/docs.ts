@@ -35,6 +35,10 @@ export type DocsOptions = DocsUi & {
   prefix?: string
   title?: string
   /**
+   * The name of the document to serve, from `documents` in the config. Defaults to the first.
+   */
+  document?: string
+  /**
    * `live` generates the document on each request and needs the app's TypeScript
    * sources. `file` serves the file `node ace openapi:generate` wrote at the config `output`.
    */

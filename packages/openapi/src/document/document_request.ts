@@ -2,8 +2,7 @@ import type { prepareProgram } from '../program/create_program.ts'
 import type { ProgramInput } from '../program/parsed_files.ts'
 import type { FunctionLocation } from '../routes/function_location.ts'
 import type { RouteOperation } from '../routes/route_operation.ts'
-import type { GeneratedDocument } from '../types.ts'
-import { documentOf, type DocumentInput } from './document.ts'
+import { documentOf, type Analysis, type DocumentInput } from './document.ts'
 
 type WireRoute = Omit<RouteOperation, 'inlineMiddleware'> & {
   inlineMiddleware: (Omit<RouteOperation['inlineMiddleware'][number], 'fn'> & { fn: number })[]
@@ -19,10 +18,11 @@ export type WorkerInput = Omit<DocumentInput, 'routes'> & {
 }
 
 /**
- * The document, and what to rebuild the program cache from when it is missing or stale.
+ * What the documents are cut from, and what to rebuild the program cache from when it is missing
+ * or stale.
  */
 export interface WorkerAnswer {
-  generated: GeneratedDocument
+  generated: Analysis
   cacheInput: ProgramInput | undefined
 }
 

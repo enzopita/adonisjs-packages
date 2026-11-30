@@ -2,29 +2,13 @@ import { RoutesScanner } from '@adonisjs/assembler/routes_scanner'
 import type { RoutesListItem } from '@adonisjs/assembler/types'
 import type { Router } from '@adonisjs/core/http'
 import { closureRoute } from '../diagnostics/route.ts'
-import type { Diagnostic, HttpMethod, OpenApiConfig, RouteMatcher } from '../types.ts'
+import type { Diagnostic, HttpMethod } from '../types.ts'
 import type { RouteOperation } from './route_operation.ts'
 
 const METHODS = new Set<string>(['get', 'post', 'put', 'patch', 'delete', 'options'])
 
-// The closures `openapiRoutes()` registers, which are left out on purpose.
-const DOCS_ROUTES = new Set(['openapi.ui', 'openapi.document'])
-
-function matches(routeName: string, matcher: RouteMatcher) {
-  if (matcher instanceof RegExp) return matcher.test(routeName)
-
-  if (matcher instanceof Function) return matcher(routeName)
-
-  return routeName.includes(matcher)
-}
-
-function isIncluded(routeName: string, filters: OpenApiConfig['routes']) {
-  if (filters.only) return filters.only.some(matcher => matches(routeName, matcher))
-
-  if (filters.except) return !filters.except.some(matcher => matches(routeName, matcher))
-
-  return true
-}
+// The closures `openapiRoutes()` registers, which are left out on purpose, also under an `.as()`.
+const DOCS_ROUTES = /(?:^|\.)openapi\.(?:ui|document)$/
 
 function routeKey(route: { domain: string; pattern: string; methods: string[] }) {
   return `${route.domain}:${route.pattern}:${route.methods.join(',')}`
@@ -55,12 +39,13 @@ function withoutOptionalParams(pattern: string) {
 
 /**
  * Scans the committed router with the same routes scanner the dev server feeds
- * Tuyau, so both see the same request and response types.
+ * Tuyau, so both see the same request and response types. `included` tells the routes of any
+ * document of the config by their name.
  */
 export async function collectRoutes(
   appRoot: string,
   router: Router,
-  config: OpenApiConfig,
+  included: (routeName: string) => boolean,
   diagnostics: Diagnostic[],
 ): Promise<RouteOperation[]> {
   const live = router.toJSON()
@@ -97,7 +82,7 @@ export async function collectRoutes(
     routes.filter(route => {
       if (!(route.handler instanceof Function)) return true
 
-      if (!DOCS_ROUTES.has(route.name ?? '') && isIncluded(route.name ?? '', config.routes))
+      if (!DOCS_ROUTES.test(route.name ?? '') && included(route.name ?? ''))
         diagnostics.push(closureRoute(route.name ?? `${route.methods.join(',')} ${route.pattern}`))
 
       return false
@@ -107,7 +92,7 @@ export async function collectRoutes(
   // Round-tripped through JSON like the dev server and `node ace codegen` do.
   const serialized: RoutesListItem[][] = JSON.parse(JSON.stringify(controllerRoutes))
   const scanner = new RoutesScanner(appRoot, [])
-  scanner.filter(route => isIncluded(route.name ?? '', config.routes))
+  scanner.filter(route => included(route.name ?? ''))
 
   for (const routes of serialized) await scanner.scan(routes)
 

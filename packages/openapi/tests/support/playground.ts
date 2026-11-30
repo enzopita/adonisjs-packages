@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { rmSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readFile, symlink } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -122,4 +122,26 @@ export async function generateInCopy(overlay: (dir: string) => Promise<void>) {
   )
 
   return { dir, output: `${result.stdout}${result.stderr}` }
+}
+
+const DOCUMENTS = `documents: {
+    internal: { output: 'openapi.json', routes: { except: ['profile.avatar'] } },
+    public: {
+      output: 'openapi.public.json',
+      document: { info: { title: 'Public API', version: '1.0.0' } },
+      routes: { only: ['profile.avatar', 'profile.profile.show', 'users.users.show'] },
+      security: { only: ['apiKey'] },
+      webhooks: { only: ['user.created'] },
+    },
+  },`
+
+/**
+ * Turns the config of a copy of the playground into an internal and a public document over the
+ * same routes.
+ */
+export async function withDocuments(copy: string) {
+  const config = join(copy, 'config/openapi.ts')
+  const source = await readFile(config, 'utf8')
+
+  await writeFile(config, source.replace("output: 'openapi.json',", DOCUMENTS))
 }

@@ -5,7 +5,7 @@ import app from '@adonisjs/core/services/app'
 import router from '@adonisjs/core/services/router'
 import { createError } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
-import { defineConfig } from '../define_config.ts'
+import { defineConfig, documentsOf } from '../define_config.ts'
 import type { DocsOptions, OpenApiConfig, OpenApiDocument } from '../types.ts'
 import { renderPage } from './ui.ts'
 
@@ -17,6 +17,24 @@ const E_OPENAPI_DOCUMENT_MISSING = createError<[string]>(
 
 function openapiConfig() {
   return app.config.get<OpenApiConfig | undefined>('openapi') ?? defineConfig()
+}
+
+/**
+ * The name of the document the routes serve: `document`, else the first of the config.
+ */
+function documentName(document: string | undefined) {
+  const names = Object.keys(documentsOf(openapiConfig()))
+
+  if (document === undefined) return names[0]!
+
+  if (!names.includes(document))
+    throw new Error(`openapi: no document is named ${document}, the config has ${names.join(', ')}`)
+
+  return document
+}
+
+function definitionOf(name: string) {
+  return documentsOf(openapiConfig())[name]!
 }
 
 /**
@@ -34,16 +52,16 @@ function cspNonce(response: HttpContext['response']) {
   return 'nonce' in response ? String(response.nonce) : undefined
 }
 
-async function generateLive() {
+async function generateLive(name: string) {
   // Loaded on demand: it pulls in the assembler, a dev dependency that a production install leaves out.
   const { generateDocument } = await import('../document/generate.ts')
-  const { document } = await generateDocument(app, router, openapiConfig())
+  const { documents } = await generateDocument(app, router, openapiConfig())
 
-  return document
+  return documents[name]!
 }
 
-async function readGenerated(): Promise<OpenApiDocument> {
-  const path = resolve(app.makePath(), openapiConfig().output)
+async function readGenerated(name: string): Promise<OpenApiDocument> {
+  const path = resolve(app.makePath(), definitionOf(name).output)
 
   try {
     return JSON.parse(await readFile(path, 'utf8'))
@@ -56,16 +74,16 @@ async function readGenerated(): Promise<OpenApiDocument> {
   }
 }
 
-function documentSource(options: DocsOptions): () => Promise<OpenApiDocument> {
+function documentSource(options: DocsOptions, name: string): () => Promise<OpenApiDocument> {
   const source = options.source ?? (app.inProduction ? 'file' : 'live')
 
-  if (source === 'live') return generateLive
+  if (source === 'live') return () => generateLive(name)
 
-  if (!app.inProduction) return readGenerated
+  if (!app.inProduction) return () => readGenerated(name)
 
   let cached: OpenApiDocument | undefined
 
-  return async () => (cached ??= await readGenerated())
+  return async () => (cached ??= await readGenerated(name))
 }
 
 /**
@@ -73,14 +91,15 @@ function documentSource(options: DocsOptions): () => Promise<OpenApiDocument> {
  * generator leaves them out of the document.
  */
 export function openapiRoutes(options: DocsOptions = {}) {
-  const loadDocument = documentSource(options)
+  const name = documentName(options.document)
+  const loadDocument = documentSource(options, name)
 
   return router
     .group(() => {
       router
         .get('/', ({ request, response }) => {
           const page = renderPage(options, {
-            title: options.title ?? openapiConfig().document.info.title,
+            title: options.title ?? definitionOf(name).document.info.title,
             documentUrl: documentUrl(request.url()),
             nonce: cspNonce(response),
           })

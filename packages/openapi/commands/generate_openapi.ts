@@ -63,7 +63,7 @@ export default class GenerateOpenApi extends OpenApiCommand {
     const startTime = process.hrtime()
 
     // Explaining writes nothing, so a warning has nothing to block.
-    const { document, provenance, config, failed } = await this.generate(
+    const { outputs, provenance, failed } = await this.generate(
       this.explain ? { strict: false } : {},
     )
 
@@ -72,17 +72,20 @@ export default class GenerateOpenApi extends OpenApiCommand {
     if (failed) return this.logger.error('The errors above block the document')
 
     const appRoot = fileURLToPath(this.app.appRoot)
-    const output = resolve(appRoot, config.output)
-    await mkdir(dirname(output), { recursive: true })
-    await writeFile(output, `${JSON.stringify(document, null, 2)}\n`)
 
-    sendOutput(output)
+    for (const { output: relativeOutput, document } of outputs) {
+      const output = resolve(appRoot, relativeOutput)
+      await mkdir(dirname(output), { recursive: true })
+      await writeFile(output, `${JSON.stringify(document, null, 2)}\n`)
 
-    const shown = relative(appRoot, output)
-    const inside = !shown.startsWith('..') && !isAbsolute(shown)
+      sendOutput(output)
 
-    this.logger.success(`OpenAPI document written to ${inside ? shown : output}`, {
-      startTime,
-    })
+      const shown = relative(appRoot, output)
+      const inside = !shown.startsWith('..') && !isAbsolute(shown)
+
+      this.logger.success(`OpenAPI document written to ${inside ? shown : output}`, {
+        startTime,
+      })
+    }
   }
 }
